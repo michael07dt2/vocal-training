@@ -32,20 +32,20 @@ export function ScoreReport({
     { label: "음정 정확도", value: score.pitchAccuracyPct },
     { label: "바이브레이션", value: score.vibratoScorePct },
     { label: "폴링/벤딩", value: score.fallingBendingScorePct },
-    { label: "박자 (Onset)", value: score.onsetAccuracyPct },
-    { label: "음정 안정성", value: score.stabilityPct },
+    { label: "박자", value: score.onsetAccuracyPct },
+    { label: "안정성", value: score.stabilityPct },
   ];
 
   return (
-    <div className="rounded-2xl border border-indigo-500/30 bg-slate-950/95 p-6 shadow-2xl">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg">
+    <section className="studio-panel rounded-2xl p-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-5">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/20">
             <Award className="h-6 w-6" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white">
-              퍼펙트 스코어 결과 리포트
+            <h2 className="text-base font-bold text-white">
+              퍼펙트 스코어 리포트
             </h2>
             <p className="text-xs text-slate-400">
               최대 콤보 {score.maxCombo} · 적중 프레임 {score.hitCount}/
@@ -56,15 +56,15 @@ export function ScoreReport({
 
         <div className="flex items-center gap-4">
           <div className="text-right">
-            <div className="text-xs uppercase tracking-wider text-slate-400">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
               Total Score
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="font-mono text-4xl font-extrabold text-amber-400">
+              <span className="bg-gradient-to-r from-amber-300 to-orange-400 bg-clip-text font-mono text-4xl font-extrabold tabular-nums text-transparent">
                 {score.totalScore.toFixed(1)}
               </span>
-              <span className="text-sm text-slate-400">/ 100</span>
-              <span className="ml-2 rounded-lg bg-indigo-500/20 px-2.5 py-0.5 font-mono text-lg font-bold text-indigo-300 ring-1 ring-indigo-400/40">
+              <span className="text-xs text-slate-500">/ 100</span>
+              <span className="ml-1 rounded-lg bg-indigo-500/20 px-2.5 py-0.5 font-mono text-base font-bold text-indigo-300 ring-1 ring-indigo-400/30">
                 {grade}
               </span>
             </div>
@@ -72,7 +72,7 @@ export function ScoreReport({
 
           <button
             onClick={onRetry}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-white ring-1 ring-white/10 transition hover:bg-white/15"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             다시 부르기
@@ -80,29 +80,29 @@ export function ScoreReport({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         {/* Left: Radar Chart + 70/20/10 Breakdown */}
-        <div className="flex flex-col items-center justify-center rounded-xl border border-slate-800 bg-slate-900/50 p-4">
+        <div className="studio-subpanel flex flex-col items-center justify-center rounded-xl p-5">
           <RadarChart axes={radarAxes} />
 
-          <div className="mt-4 grid w-full grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-slate-950/70 p-2.5">
+          <div className="mt-4 grid w-full grid-cols-3 gap-2.5 text-center">
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
               <div className="text-[11px] text-slate-400">음정 (70%)</div>
-              <div className="font-mono text-lg font-bold text-sky-300">
+              <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-cyan-300">
                 {score.pitchScore.toFixed(1)}
                 <span className="text-xs text-slate-500">/70</span>
               </div>
             </div>
-            <div className="rounded-xl bg-slate-950/70 p-2.5">
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
               <div className="text-[11px] text-slate-400">기교 (20%)</div>
-              <div className="font-mono text-lg font-bold text-violet-300">
+              <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-violet-300">
                 {score.techniqueScore.toFixed(1)}
                 <span className="text-xs text-slate-500">/20</span>
               </div>
             </div>
-            <div className="rounded-xl bg-slate-950/70 p-2.5">
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
               <div className="text-[11px] text-slate-400">박자 (10%)</div>
-              <div className="font-mono text-lg font-bold text-emerald-300">
+              <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-emerald-300">
                 {score.rhythmScore.toFixed(1)}
                 <span className="text-xs text-slate-500">/10</span>
               </div>
@@ -111,15 +111,15 @@ export function ScoreReport({
         </div>
 
         {/* Right: Mistake Highlights & Replay */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/50 p-4">
+        <div className="studio-subpanel flex flex-col justify-between rounded-xl p-5">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-amber-300">
+            <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
               <AlertTriangle className="h-4 w-4" />
-              <span>가장 음정이 틀린 구간 하이라이트</span>
+              <span>음정 오차 하이라이트</span>
             </div>
 
             {score.highlights.length === 0 ? (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300">
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-xs text-emerald-300">
                 크게 벗어난 구간이 없습니다! 안정적인 피치 컨트롤입니다.
               </div>
             ) : (
@@ -127,7 +127,7 @@ export function ScoreReport({
                 {score.highlights.map((h) => (
                   <div
                     key={h.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3"
                   >
                     <div>
                       <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
@@ -135,7 +135,7 @@ export function ScoreReport({
                           {h.startTime.toFixed(1)}s – {h.endTime.toFixed(1)}s
                         </span>
                         <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-[11px] text-rose-300">
-                          오차 {h.avgCentError} Cent
+                          오차 {h.avgCentError}c
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-slate-400">
@@ -145,7 +145,7 @@ export function ScoreReport({
 
                     <button
                       onClick={() => onReplaySegment(h.startTime, h.endTime)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-500/20 px-3 py-1.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/40 transition hover:bg-indigo-500/30"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-500/20 px-3 py-1.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30 transition hover:bg-indigo-500/30"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       원곡 듣기
@@ -157,21 +157,17 @@ export function ScoreReport({
           </div>
 
           {userRecordingUrl && (
-            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-              <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-sky-300">
+            <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+              <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-cyan-300">
                 <Headphones className="h-3.5 w-3.5" />
-                <span>내 녹음 전체 다시 듣기</span>
+                <span>내 녹음 다시 듣기</span>
               </div>
-              <audio
-                controls
-                src={userRecordingUrl}
-                className="h-8 w-full"
-              />
+              <audio controls src={userRecordingUrl} className="h-8 w-full" />
             </div>
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -201,7 +197,6 @@ function RadarChart({
 
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      {/* Concentric web rings */}
       {rings.map((ring) => {
         const pts = axes
           .map((_, idx) => {
@@ -214,13 +209,12 @@ function RadarChart({
             key={ring}
             points={pts}
             fill="none"
-            stroke="rgba(148, 163, 184, 0.18)"
+            stroke="rgba(255, 255, 255, 0.08)"
             strokeWidth={1}
           />
         );
       })}
 
-      {/* Axis spokes */}
       {axes.map((_, idx) => {
         const outer = pointAt(idx, 100);
         return (
@@ -230,32 +224,23 @@ function RadarChart({
             y1={cy}
             x2={outer.x}
             y2={outer.y}
-            stroke="rgba(148, 163, 184, 0.2)"
+            stroke="rgba(255, 255, 255, 0.1)"
             strokeWidth={1}
           />
         );
       })}
 
-      {/* Data polygon */}
       <polygon
         points={polygonPoints}
-        fill="rgba(99, 102, 241, 0.35)"
+        fill="rgba(99, 102, 241, 0.3)"
         stroke="#818cf8"
         strokeWidth={2}
       />
 
-      {/* Data dots */}
       {dataPoints.map((p, idx) => (
-        <circle
-          key={idx}
-          cx={p.x}
-          cy={p.y}
-          r={3.5}
-          fill="#fbbf24"
-        />
+        <circle key={idx} cx={p.x} cy={p.y} r={3.5} fill="#fbbf24" />
       ))}
 
-      {/* Labels */}
       {axes.map((a, idx) => {
         const labelPos = pointAt(idx, 124);
         return (

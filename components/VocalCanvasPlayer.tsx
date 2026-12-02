@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Flame, Mic, Play, Square, Sparkles } from "lucide-react";
+import { Flame, Mic, Play, Square, Sparkles, Radio } from "lucide-react";
 import {
   calcCentDiff,
   getReferenceFrameAt,
@@ -39,10 +39,11 @@ interface VocalCanvasPlayerProps {
   onSessionComplete: (points: UserPitchPoint[], maxCombo: number) => void;
 }
 
-const PLAYHEAD_X_RATIO = 0.26;
-const PIXELS_PER_SECOND = 160;
+const PLAYHEAD_X_RATIO = 0.25;
+const PIXELS_PER_SECOND = 165;
 const DEFAULT_MIN_MIDI = 48; // C3
 const DEFAULT_MAX_MIDI = 84; // C6
+const KEYBOARD_WIDTH = 56;
 
 export function VocalCanvasPlayer({
   song,
@@ -63,7 +64,7 @@ export function VocalCanvasPlayer({
   const particlesRef = useRef<Particle[]>([]);
   const comboRef = useRef<number>(0);
   const maxComboRef = useRef<number>(0);
-  const hitGaugeRef = useRef<number>(0); // 0..100 live gauge
+  const hitGaugeRef = useRef<number>(0);
 
   const [hudState, setHudState] = useState({
     currentTime: 0,
@@ -87,7 +88,6 @@ export function VocalCanvasPlayer({
     return { minMidi: Math.max(36, min), maxMidi: Math.min(96, max) };
   }, [song.frames]);
 
-  // Reset session buffers when song changes or playback starts
   useEffect(() => {
     if (isPlaying) {
       userPointsRef.current = [];
@@ -122,7 +122,7 @@ export function VocalCanvasPlayer({
     const midiToY = (midi: number, height: number): number => {
       const clamped = Math.max(minMidi - 1, Math.min(maxMidi + 1, midi));
       const norm = (clamped - minMidi) / Math.max(1, maxMidi - minMidi);
-      const pad = 28;
+      const pad = 26;
       return height - pad - norm * (height - pad * 2);
     };
 
@@ -130,13 +130,13 @@ export function VocalCanvasPlayer({
       for (let i = 0; i < count; i++) {
         particlesRef.current.push({
           x,
-          y: y + (Math.random() - 0.5) * 10,
-          vx: -60 - Math.random() * 90,
-          vy: (Math.random() - 0.5) * 90 - 20,
+          y: y + (Math.random() - 0.5) * 8,
+          vx: -70 - Math.random() * 100,
+          vy: (Math.random() - 0.5) * 90 - 15,
           life: 1,
-          maxLife: 0.45 + Math.random() * 0.35,
-          size: 2.5 + Math.random() * 4,
-          hue: 25 + Math.random() * 35, // fiery gold-orange
+          maxLife: 0.45 + Math.random() * 0.3,
+          size: 2.5 + Math.random() * 3.5,
+          hue: 28 + Math.random() * 32,
         });
       }
     };
@@ -145,18 +145,15 @@ export function VocalCanvasPlayer({
       const rect = canvas.getBoundingClientRect();
       const width = rect.width;
       const height = rect.height;
-      const playheadX = width * PLAYHEAD_X_RATIO;
-
+      const playheadX = Math.max(KEYBOARD_WIDTH + 60, width * PLAYHEAD_X_RATIO);
       const currentTime = isPlaying ? getCurrentTime() : 0;
 
-      // Auto-finish when song ends
       if (isPlaying && currentTime >= song.duration) {
         onStop();
         onSessionComplete(userPointsRef.current, maxComboRef.current);
         return;
       }
 
-      // 1. Sample live mic pitch during playback
       let currentSample: LivePitchSample = { hz: null, midi: null, clarity: 0 };
       let currentCentDiff: number | null = null;
       let isHit = false;
@@ -181,80 +178,104 @@ export function VocalCanvasPlayer({
           isHit = Math.abs(currentCentDiff) <= 40;
         }
 
-        const point: UserPitchPoint = {
+        userPointsRef.current.push({
           timestamp: compensatedTime,
           midi: currentSample.midi,
           hz: currentSample.hz,
           clarity: currentSample.clarity,
           centDiff: currentCentDiff,
           isHit,
-        };
-        userPointsRef.current.push(point);
+        });
 
         if (isHit && currentSample.midi !== null) {
           comboRef.current += 1;
           maxComboRef.current = Math.max(maxComboRef.current, comboRef.current);
           hitGaugeRef.current = Math.min(100, hitGaugeRef.current + 0.65);
-          spawnParticles(
-            playheadX,
-            midiToY(currentSample.midi, height),
-            2
-          );
+          spawnParticles(playheadX, midiToY(currentSample.midi, height), 2);
         } else if (refFrame?.midi !== null) {
           comboRef.current = 0;
           hitGaugeRef.current = Math.max(0, hitGaugeRef.current - 0.15);
         }
       }
 
-      // 2. Clear & draw background piano-roll grid
-      ctx.fillStyle = "#090d16";
+      // 1. Background
+      ctx.fillStyle = "#080b12";
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle semitone horizontal lines + C-note labels
-      ctx.lineWidth = 1;
+      // 2. Horizontal pitch lanes + Piano key sidebar
+      const semitoneStep = (height - 52) / Math.max(1, maxMidi - minMidi);
       for (let m = minMidi; m <= maxMidi; m++) {
         const y = midiToY(m, height);
         const isC = m % 12 === 0;
         const isSharp = [1, 3, 6, 8, 10].includes(m % 12);
 
         if (isSharp) {
-          ctx.fillStyle = "rgba(255,255,255,0.018)";
-          ctx.fillRect(52, y - 5, width - 52, 10);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.016)";
+          ctx.fillRect(
+            KEYBOARD_WIDTH,
+            y - semitoneStep / 2,
+            width - KEYBOARD_WIDTH,
+            semitoneStep
+          );
         }
 
         ctx.strokeStyle = isC
-          ? "rgba(99, 102, 241, 0.25)"
+          ? "rgba(99, 102, 241, 0.28)"
           : "rgba(255, 255, 255, 0.04)";
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(52, y);
+        ctx.moveTo(KEYBOARD_WIDTH, y);
         ctx.lineTo(width, y);
         ctx.stroke();
 
+        // Piano key indicator
+        ctx.fillStyle = isSharp
+          ? "#0f1420"
+          : isC
+            ? "rgba(99, 102, 241, 0.16)"
+            : "rgba(255, 255, 255, 0.04)";
+        ctx.fillRect(
+          0,
+          y - semitoneStep / 2 + 0.5,
+          KEYBOARD_WIDTH - 2,
+          Math.max(2, semitoneStep - 1)
+        );
+
         if (isC || m % 12 === 7) {
           ctx.fillStyle = isC ? "#a5b4fc" : "#64748b";
-          ctx.font = "11px monospace";
-          ctx.fillText(midiToNoteName(m), 10, y + 4);
+          ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillText(midiToNoteName(m), 8, y + 3.5);
         }
       }
 
-      // Vertical beat grid (every 0.5s)
+      // Keyboard divider
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath();
+      ctx.moveTo(KEYBOARD_WIDTH, 0);
+      ctx.lineTo(KEYBOARD_WIDTH, height);
+      ctx.stroke();
+
+      // 3. Vertical beat grid (0.5s)
       const startVisibleTime = currentTime - playheadX / PIXELS_PER_SECOND;
       const endVisibleTime =
         currentTime + (width - playheadX) / PIXELS_PER_SECOND;
       const firstBeat = Math.floor(startVisibleTime * 2) / 2;
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
       for (let t = firstBeat; t <= endVisibleTime; t += 0.5) {
         if (t < 0) continue;
         const x = playheadX + (t - currentTime) * PIXELS_PER_SECOND;
-        if (x < 52) continue;
+        if (x < KEYBOARD_WIDTH) continue;
+        const isMeasure = Math.abs(t % 2) < 0.01;
+        ctx.strokeStyle = isMeasure
+          ? "rgba(255, 255, 255, 0.08)"
+          : "rgba(255, 255, 255, 0.03)";
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, height);
         ctx.stroke();
       }
 
-      // 3. Draw Reference Guide Bars (from 10ms PitchFrames)
+      // 4. Reference Guide Bars
       drawReferenceGuide(
         ctx,
         song.frames,
@@ -265,7 +286,7 @@ export function VocalCanvasPlayer({
         midiToY
       );
 
-      // 4. Draw User Pitch Trajectory Line
+      // 5. User Pitch Trajectory Line
       drawUserPitchLine(
         ctx,
         userPointsRef.current,
@@ -275,12 +296,12 @@ export function VocalCanvasPlayer({
         midiToY
       );
 
-      // 5. Draw Playhead Line & Live Cursor
+      // 6. Playhead Laser Line
       ctx.save();
       const grad = ctx.createLinearGradient(playheadX, 0, playheadX, height);
-      grad.addColorStop(0, "rgba(56, 189, 248, 0.1)");
-      grad.addColorStop(0.5, "rgba(56, 189, 248, 0.9)");
-      grad.addColorStop(1, "rgba(56, 189, 248, 0.1)");
+      grad.addColorStop(0, "rgba(34, 211, 238, 0.05)");
+      grad.addColorStop(0.5, "rgba(34, 211, 238, 0.95)");
+      grad.addColorStop(1, "rgba(34, 211, 238, 0.05)");
       ctx.strokeStyle = grad;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -293,15 +314,15 @@ export function VocalCanvasPlayer({
         const cursorY = midiToY(currentSample.midi, height);
         ctx.save();
         ctx.beginPath();
-        ctx.arc(playheadX, cursorY, isHit ? 8 : 6, 0, Math.PI * 2);
-        ctx.fillStyle = isHit ? "#fbbf24" : "#38bdf8";
-        ctx.shadowColor = isHit ? "#f59e0b" : "#38bdf8";
-        ctx.shadowBlur = isHit ? 18 : 10;
+        ctx.arc(playheadX, cursorY, isHit ? 7.5 : 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = isHit ? "#fbbf24" : "#22d3ee";
+        ctx.shadowColor = isHit ? "#f59e0b" : "#22d3ee";
+        ctx.shadowBlur = isHit ? 18 : 12;
         ctx.fill();
         ctx.restore();
       }
 
-      // 6. Update & Draw Particles (Flame / Sparkle effect on ±40 cent hit)
+      // 7. Particles
       const dt = 1 / 60;
       const alive: Particle[] = [];
       for (const p of particlesRef.current) {
@@ -323,7 +344,6 @@ export function VocalCanvasPlayer({
       }
       particlesRef.current = alive;
 
-      // Throttle React HUD updates to ~15fps
       if (now - lastHudUpdate > 66) {
         lastHudUpdate = now;
         setHudState({
@@ -378,74 +398,98 @@ export function VocalCanvasPlayer({
     Math.round((hudState.currentTime / Math.max(0.1, song.duration)) * 100)
   );
 
+  // Clamp cent meter indicator between -100 and +100
+  const centMeterPct =
+    hudState.centDiff === null
+      ? 50
+      : Math.max(5, Math.min(95, 50 + (hudState.centDiff / 100) * 45));
+
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-950/90 p-4 shadow-2xl">
-      {/* Top HUD */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+    <section className="studio-panel overflow-hidden rounded-2xl">
+      {/* DAW Transport & Telemetry Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] bg-white/[0.02] px-5 py-3.5">
         <div className="flex items-center gap-3">
           {!isPlaying ? (
             <button
               onClick={onStart}
               disabled={isLoadingAudio}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:bg-indigo-400 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-50"
             >
-              <Play className="h-4 w-4 fill-current" />
-              {isLoadingAudio ? "오디오 준비 중..." : "가창 시작"}
+              <Play className="h-3.5 w-3.5 fill-current" />
+              {isLoadingAudio ? "오디오 디코딩 중..." : "가창 시작"}
             </button>
           ) : (
             <button
               onClick={handleStopClick}
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:bg-rose-400"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-rose-500/90 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:bg-rose-400"
             >
-              <Square className="h-4 w-4 fill-current" />
+              <Square className="h-3.5 w-3.5 fill-current" />
               종료 및 채점
             </button>
           )}
 
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-xs">
-            <Mic className="h-3.5 w-3.5 text-sky-400" />
-            <span className="text-slate-400">내 음정:</span>
-            <span className="font-mono text-sm font-bold text-sky-300">
+          {/* Live Pitch Readout */}
+          <div className="studio-subpanel flex items-center gap-3 rounded-xl px-3.5 py-1.5 text-xs">
+            <span className="flex items-center gap-1.5 text-slate-400">
+              {isPlaying ? (
+                <Radio className="h-3.5 w-3.5 animate-pulse text-cyan-400" />
+              ) : (
+                <Mic className="h-3.5 w-3.5 text-slate-400" />
+              )}
+              내 음정
+            </span>
+            <span className="font-mono text-sm font-bold tabular-nums text-cyan-300">
               {hudState.userNote}
             </span>
-            <span className="text-slate-600">/</span>
-            <span className="text-slate-400">목표:</span>
-            <span className="font-mono text-sm font-bold text-emerald-300">
+            <span className="h-3 w-px bg-white/10" />
+            <span className="text-slate-400">목표</span>
+            <span className="font-mono text-sm font-bold tabular-nums text-emerald-300">
               {hudState.targetNote}
             </span>
           </div>
 
-          {hudState.centDiff !== null && (
-            <div
-              className={`rounded-xl px-2.5 py-1 font-mono text-xs font-semibold ${
-                hudState.isHit
-                  ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/40"
-                  : "bg-slate-800 text-slate-300"
-              }`}
-            >
-              {hudState.centDiff > 0
-                ? `+${hudState.centDiff}`
-                : hudState.centDiff}{" "}
-              Cent
+          {/* Cent Deviation Mini-Tuner */}
+          <div className="studio-subpanel hidden items-center gap-2.5 rounded-xl px-3 py-1.5 sm:flex">
+            <div className="relative h-1.5 w-24 rounded-full bg-white/10">
+              <div className="absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-white/30" />
+              <div
+                className={`absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-75 ${
+                  hudState.centDiff === null
+                    ? "bg-slate-600"
+                    : hudState.isHit
+                      ? "bg-amber-400 shadow-[0_0_8px_#fbbf24]"
+                      : "bg-cyan-400"
+                }`}
+                style={{ left: `${centMeterPct}%` }}
+              />
             </div>
-          )}
+            <span className="w-16 text-right font-mono text-[11px] tabular-nums text-slate-300">
+              {hudState.centDiff !== null
+                ? `${hudState.centDiff > 0 ? "+" : ""}${hudState.centDiff}c`
+                : "--"}
+            </span>
+          </div>
         </div>
 
         {/* Combo & Perfect Gauge */}
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-amber-400">
-            <Flame className="h-4 w-4" />
-            <span>{hudState.combo} COMBO</span>
+          <div className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-300 ring-1 ring-amber-400/20">
+            <Flame className="h-3.5 w-3.5 text-amber-400" />
+            <span>{hudState.combo}</span>
+            <span className="text-[10px] font-medium text-amber-400/80">
+              COMBO
+            </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-400" />
-            <div className="h-2.5 w-32 overflow-hidden rounded-full bg-slate-800">
+
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+            <div className="h-2 w-28 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-400 transition-all duration-100"
                 style={{ width: `${hudState.gauge}%` }}
               />
             </div>
-            <span className="font-mono text-xs text-slate-300">
+            <span className="w-9 text-right font-mono text-xs font-semibold tabular-nums text-slate-300">
               {hudState.gauge}%
             </span>
           </div>
@@ -453,44 +497,51 @@ export function VocalCanvasPlayer({
       </div>
 
       {micError && (
-        <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div className="border-b border-rose-500/30 bg-rose-500/10 px-5 py-2 text-xs text-rose-300">
           마이크 오류: {micError}
         </div>
       )}
 
       {/* 60fps Canvas Piano Roll */}
-      <div className="relative h-[360px] w-full overflow-hidden rounded-xl border border-slate-800/80 bg-[#090d16]">
-        <canvas ref={canvasRef} className="h-full w-full block" />
+      <div className="relative h-[380px] w-full bg-[#080b12]">
+        <canvas ref={canvasRef} className="block h-full w-full" />
 
-        {/* Legend overlay */}
-        <div className="pointer-events-none absolute right-3 top-3 flex flex-wrap gap-2 text-[11px]">
-          <span className="rounded-md bg-slate-900/80 px-2 py-0.5 text-emerald-300 ring-1 ring-emerald-500/30">
-            ━ 일반 음정
+        {/* Floating Legend Pill */}
+        <div className="pointer-events-none absolute right-3 top-3 flex flex-wrap items-center gap-2 rounded-full border border-white/10 bg-[#080b12]/85 px-3 py-1 text-[11px] backdrop-blur-md">
+          <span className="flex items-center gap-1 text-emerald-300">
+            <span className="h-1.5 w-3 rounded-full bg-emerald-400" />
+            일반
           </span>
-          <span className="rounded-md bg-slate-900/80 px-2 py-0.5 text-violet-300 ring-1 ring-violet-500/30">
-            〰 바이브레이션
+          <span className="flex items-center gap-1 text-violet-300">
+            <span className="h-1.5 w-3 rounded-full bg-violet-400" />
+            바이브레이션
           </span>
-          <span className="rounded-md bg-slate-900/80 px-2 py-0.5 text-amber-300 ring-1 ring-amber-500/30">
-            ⤵ 폴링 / ⤴ 벤딩
+          <span className="flex items-center gap-1 text-amber-300">
+            <span className="h-1.5 w-3 rounded-full bg-amber-400" />
+            폴링·벤딩
           </span>
-          <span className="rounded-md bg-slate-900/80 px-2 py-0.5 text-sky-300 ring-1 ring-sky-500/30">
-            ● 내 목소리
+          <span className="flex items-center gap-1 text-cyan-300">
+            <span className="h-2 w-2 rounded-full bg-cyan-400" />내 음정
           </span>
         </div>
       </div>
 
-      {/* Progress Bar */}
-      <div className="mt-3 flex items-center gap-3 text-xs text-slate-400">
-        <span className="font-mono">{hudState.currentTime.toFixed(1)}s</span>
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+      {/* Timeline Footer */}
+      <div className="flex items-center gap-3 border-t border-white/[0.06] bg-white/[0.015] px-5 py-2.5 text-[11px] text-slate-400">
+        <span className="w-11 font-mono tabular-nums text-slate-300">
+          {hudState.currentTime.toFixed(1)}s
+        </span>
+        <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
           <div
-            className="h-full bg-indigo-500 transition-all duration-100"
+            className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-100"
             style={{ width: `${progressPct}%` }}
           />
         </div>
-        <span className="font-mono">{song.duration.toFixed(1)}s</span>
+        <span className="w-11 text-right font-mono tabular-nums">
+          {song.duration.toFixed(1)}s
+        </span>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -503,7 +554,7 @@ function drawReferenceGuide(
   height: number,
   midiToY: (midi: number, height: number) => number
 ) {
-  const minTime = currentTime - (playheadX - 52) / PIXELS_PER_SECOND;
+  const minTime = currentTime - (playheadX - KEYBOARD_WIDTH) / PIXELS_PER_SECOND;
   const maxTime = currentTime + (width - playheadX) / PIXELS_PER_SECOND;
 
   const startIdx = Math.max(0, Math.floor(minTime / 0.01));
@@ -526,7 +577,6 @@ function drawReferenceGuide(
     const x = playheadX + (f.timestamp - currentTime) * PIXELS_PER_SECOND;
     let y = midiToY(f.midi, height);
 
-    // Visual emphasis for vibrato wave if backend didn't modulate raw midi
     if (f.technique === "vibrato") {
       y += Math.sin(f.timestamp * Math.PI * 11) * 2.5;
     }
@@ -540,15 +590,14 @@ function drawReferenceGuide(
 
     if (!inSegment) {
       ctx.beginPath();
-      ctx.lineWidth = 10;
+      ctx.lineWidth = 9;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = 0.48;
       ctx.moveTo(x, y);
       inSegment = true;
     } else {
-      // Split stroke if technique color changes mid-phrase
       const prevTech = frames[i - 1]?.technique;
       if (prevTech !== f.technique) {
         ctx.lineTo(x, y);
@@ -581,7 +630,7 @@ function drawUserPitchLine(
 ) {
   if (points.length < 2) return;
 
-  const minTime = currentTime - (playheadX - 52) / PIXELS_PER_SECOND;
+  const minTime = currentTime - (playheadX - KEYBOARD_WIDTH) / PIXELS_PER_SECOND;
   ctx.save();
   ctx.lineWidth = 3;
   ctx.lineCap = "round";
@@ -594,7 +643,6 @@ function drawUserPitchLine(
     const pt = points[i];
     if (pt.timestamp < minTime) continue;
     if (pt.midi === null) {
-      // Allow bridging tiny <= 60ms gaps without cutting the user trajectory
       continue;
     }
 
@@ -604,7 +652,7 @@ function drawUserPitchLine(
     if (!drawing || pt.timestamp - lastTimestamp > 0.08) {
       if (drawing) ctx.stroke();
       ctx.beginPath();
-      ctx.strokeStyle = pt.isHit ? "#fbbf24" : "#38bdf8";
+      ctx.strokeStyle = pt.isHit ? "#fbbf24" : "#22d3ee";
       ctx.moveTo(x, y);
       drawing = true;
     } else {

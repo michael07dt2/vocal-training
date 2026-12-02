@@ -9,6 +9,7 @@ import {
   Cpu,
   Star,
   Trash2,
+  Music,
 } from "lucide-react";
 import { analyzeVocalFileInBrowser } from "@/lib/clientAudioAnalyzer";
 import {
@@ -114,7 +115,6 @@ export function UploadPanel({
     setError(null);
     setIsUploading(true);
     try {
-      // Check IndexedDB cache first for instant load
       const cached = await loadFavoriteSong(KAKERA_SONG_ID);
       if (cached) {
         onSongLoaded(cached);
@@ -186,7 +186,7 @@ export function UploadPanel({
       setError(
         analysisMode === "browser"
           ? `브라우저 오디오 디코딩/분석 실패: ${msg}`
-          : `${msg} — FastAPI 서버가 실행 중인지 확인하거나 '보컬 파일 직접 분석' 모드를 사용하세요.`
+          : `${msg} — FastAPI 서버가 실행 중인지 확인하거나 '보컬 직접 분석' 모드를 사용하세요.`
       );
     } finally {
       setIsUploading(false);
@@ -195,90 +195,70 @@ export function UploadPanel({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+    <section className="studio-panel rounded-2xl p-4 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Track Info */}
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/25">
+            <Music className="h-4 w-4" />
+          </div>
           <div>
-            <div className="text-xs font-medium text-indigo-300">
-              현재 선택된 곡
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              Active Track · {currentSong.duration.toFixed(1)}s
             </div>
-            <div className="text-base font-bold text-white">
-              {currentSong.title}
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-white">
+                {currentSong.title}
+              </span>
+              {canFavoriteCurrent && (
+                <button
+                  type="button"
+                  onClick={handleToggleFavorite}
+                  title={isCurrentFavorite ? "즐겨찾기 해제" : "즐겨찾기 저장"}
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
+                    isCurrentFavorite
+                      ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/30"
+                      : "bg-white/5 text-slate-400 hover:text-amber-300"
+                  }`}
+                >
+                  <Star
+                    className={`h-3 w-3 ${isCurrentFavorite ? "fill-amber-400" : ""}`}
+                  />
+                  {isCurrentFavorite ? "저장됨" : "저장"}
+                </button>
+              )}
             </div>
           </div>
-
-          {canFavoriteCurrent && (
-            <button
-              type="button"
-              onClick={handleToggleFavorite}
-              title={isCurrentFavorite ? "즐겨찾기 해제" : "즐겨찾기에 저장"}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
-                isCurrentFavorite
-                  ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/40"
-                  : "bg-slate-800 text-slate-400 hover:text-amber-300"
-              }`}
-            >
-              <Star
-                className={`h-3.5 w-3.5 ${isCurrentFavorite ? "fill-amber-400" : ""}`}
-              />
-              {isCurrentFavorite ? "저장됨" : "즐겨찾기"}
-            </button>
-          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Analysis mode toggle */}
-          <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950/70 p-0.5 text-xs">
+        {/* Actions */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="studio-subpanel inline-flex rounded-xl p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setAnalysisMode("browser")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
                 analysisMode === "browser"
-                  ? "bg-indigo-500 text-white"
+                  ? "bg-white/10 text-white shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Cpu className="h-3.5 w-3.5" />
-              보컬 파일 직접 분석
+              <Cpu className="h-3.5 w-3.5 text-cyan-400" />
+              로컬 분석
             </button>
             <button
               type="button"
               onClick={() => setAnalysisMode("server")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
                 analysisMode === "server"
-                  ? "bg-indigo-500 text-white"
+                  ? "bg-white/10 text-white shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Server className="h-3.5 w-3.5" />
-              외부 서버 (TODO)
+              <Server className="h-3.5 w-3.5 text-indigo-400" />
+              서버 (TODO)
             </button>
           </div>
-
-          {analysisMode === "server" && (
-            <>
-              <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs">
-                <Server className="h-3.5 w-3.5 text-slate-400" />
-                <input
-                  type="text"
-                  value={backendUrl}
-                  onChange={(e) => onBackendUrlChange(e.target.value)}
-                  placeholder="http://localhost:8000"
-                  className="w-40 bg-transparent font-mono text-slate-200 outline-none"
-                />
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={separateVocals}
-                  onChange={(e) => setSeparateVocals(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-800 text-indigo-500"
-                />
-                <span>Demucs 보컬 분리</span>
-              </label>
-            </>
-          )}
 
           <input
             ref={fileInputRef}
@@ -291,28 +271,28 @@ export function UploadPanel({
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
-            className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-white ring-1 ring-white/10 transition hover:bg-white/15 disabled:opacity-50"
           >
             {isUploading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Upload className="h-3.5 w-3.5" />
             )}
-            {isUploading ? "피치 분석 중..." : "보컬 음원 업로드"}
+            {isUploading ? "분석 중..." : "보컬 업로드"}
           </button>
 
           <button
             onClick={handleLoadKakeraPreset}
             disabled={isUploading}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 px-3.5 py-2 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/40 transition hover:bg-amber-500/30 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/30 transition hover:bg-amber-500/25 disabled:opacity-50"
           >
             <Star className="h-3.5 w-3.5 fill-amber-400" />
-            Kakera (Vocals)
+            Kakera
           </button>
 
           <button
             onClick={onUseDemo}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500/20 px-3.5 py-2 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/40 transition hover:bg-indigo-500/30"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30 transition hover:bg-indigo-500/25"
           >
             <Sparkles className="h-3.5 w-3.5" />
             데모 곡
@@ -320,11 +300,34 @@ export function UploadPanel({
         </div>
       </div>
 
-      {/* Saved Favorites Strip */}
+      {analysisMode === "server" && (
+        <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-white/[0.06] pt-3 text-xs">
+          <div className="studio-subpanel flex items-center gap-2 rounded-lg px-2.5 py-1.5">
+            <Server className="h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={backendUrl}
+              onChange={(e) => onBackendUrlChange(e.target.value)}
+              placeholder="http://localhost:8000"
+              className="w-48 bg-transparent font-mono text-slate-200 outline-none"
+            />
+          </div>
+          <label className="studio-subpanel flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-slate-300">
+            <input
+              type="checkbox"
+              checked={separateVocals}
+              onChange={(e) => setSeparateVocals(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-indigo-500"
+            />
+            <span>Demucs 보컬 분리</span>
+          </label>
+        </div>
+      )}
+
       {favorites.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
-          <span className="text-[11px] font-medium text-slate-400">
-            즐겨찾기:
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+          <span className="text-[11px] font-medium text-slate-500">
+            SAVED
           </span>
           {favorites.map((fav) => {
             const active = fav.songId === currentSong.songId;
@@ -339,10 +342,10 @@ export function UploadPanel({
                     void handleSelectFavorite(fav.songId);
                   }
                 }}
-                className={`group inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition ${
                   active
-                    ? "bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400/50"
-                    : "bg-slate-950/70 text-slate-300 ring-1 ring-slate-800 hover:bg-slate-800"
+                    ? "bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/40"
+                    : "bg-white/[0.03] text-slate-300 ring-1 ring-white/[0.07] hover:bg-white/[0.07]"
                 }`}
               >
                 <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
@@ -354,7 +357,7 @@ export function UploadPanel({
                   type="button"
                   onClick={(e) => handleDeleteFavorite(e, fav.songId)}
                   aria-label={`${fav.title} 삭제`}
-                  className="ml-0.5 rounded p-0.5 text-slate-500 opacity-70 hover:text-rose-400 hover:opacity-100"
+                  className="ml-0.5 rounded p-0.5 text-slate-500 hover:text-rose-400"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -364,20 +367,11 @@ export function UploadPanel({
         </div>
       )}
 
-      {analysisMode === "browser" && (
-        <p className="mt-2 text-[11px] text-slate-400">
-          MR이 제거된 순수 보컬 파일(.mp3, .wav, .flac)을 업로드하거나 상단{" "}
-          <strong className="text-amber-300">Kakera (Vocals)</strong> 프리셋을
-          바로 불러올 수 있습니다. 즐겨찾기에 저장된 곡과 오디오 설정은
-          브라우저에 자동 기억됩니다.
-        </p>
-      )}
-
       {error && (
-        <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+        <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
           {error}
         </div>
       )}
-    </div>
+    </section>
   );
 }

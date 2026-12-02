@@ -108,20 +108,25 @@ export default function VocalStudioPage() {
   );
 
   return (
-    <main className="min-h-screen bg-[#050811] text-slate-100">
-      <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4">
+    <main className="min-h-screen text-slate-100">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
+        {/* Top Studio Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-lg shadow-indigo-500/25">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white shadow-lg shadow-indigo-500/25">
               <Mic2 className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-white">
-                Vocal Studio · 퍼펙트 스코어
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight text-white">
+                  Vocal Studio
+                </h1>
+                <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-300 ring-1 ring-indigo-500/30">
+                  Perfect Score
+                </span>
+              </div>
               <p className="text-xs text-slate-400">
-                실시간 60fps 피치 트래킹 · 바이브레이션/폴링/박자 정밀 채점
+                실시간 60fps 피치 트래킹 · 바이브레이션 · 폴링 · 박자 정밀 채점
               </p>
             </div>
           </div>
