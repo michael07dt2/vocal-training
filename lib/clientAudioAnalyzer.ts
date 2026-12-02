@@ -8,16 +8,16 @@ import type {
 
 const WINDOW_SIZE = 2048;
 const HOP_SEC = 0.01; // 10ms resolution
-const CLARITY_THRESHOLD = 0.7;
-const MIN_VOLUME_DB = -52;
+const CLARITY_THRESHOLD = 0.72;
+const MIN_VOLUME_DB = -48;
+const MIN_RMS_GATE = 0.008; // Suppress breath/background noise bursts
 
 /**
- * Decode an uploaded vocal audio file (.mp3, .wav, .flac, etc.) directly in the browser,
- * extract 10ms (0.01s) pitch frames via Pitchy, apply despike/gap-bridging/smoothing,
- * and tag vibrato / falling / bending techniques.
+ * Analyze a File or Blob in the browser and return 10ms PitchFrames.
  */
 export async function analyzeVocalFileInBrowser(
-  file: File
+  file: Blob,
+  title = "Uploaded Vocal"
 ): Promise<SongAnalysisResponse> {
   const arrayBuffer = await file.arrayBuffer();
   const audioCtx = new AudioContext();
@@ -42,13 +42,24 @@ export async function analyzeVocalFileInBrowser(
       offset += hopSamples
     ) {
       windowBuf.set(mono.subarray(offset, offset + WINDOW_SIZE));
-      const [hz, clarity] = detector.findPitch(windowBuf, sampleRate);
 
-      const isVoiced = clarity >= CLARITY_THRESHOLD && hz >= 65 && hz <= 1200;
+      // RMS noise gate before pitch detection
+      let sumSq = 0;
+      for (let k = 0; k < WINDOW_SIZE; k++) {
+        sumSq += windowBuf[k] * windowBuf[k];
+      }
+      const rms = Math.sqrt(sumSq / WINDOW_SIZE);
+      if (rms < MIN_RMS_GATE) {
+        rawMidis.push(null);
+        continue;
+      }
+
+      const [hz, clarity] = detector.findPitch(windowBuf, sampleRate);
+      const isVoiced = clarity >= CLARITY_THRESHOLD && hz >= 75 && hz <= 1200;
       rawMidis.push(isVoiced ? hzToMidi(hz) : null);
     }
 
-    const smoothedMidis = smoothAndBridgePitch(rawMidis);
+    const smoothedMidis = smoothAndDenoisePitch(rawMidis);
     const rawFrames: PitchFrame[] = smoothedMidis.map((midi, frameIdx) => ({
       timestamp: Math.round(frameIdx * HOP_SEC * 100) / 100,
       midi: midi === null ? null : Math.round(midi * 100) / 100,
@@ -60,7 +71,7 @@ export async function analyzeVocalFileInBrowser(
 
     return {
       songId: `local-${Date.now()}`,
-      title: file.name.replace(/\.[^/.]+$/, ""),
+      title: title.replace(/\.[^/.]+$/, ""),
       duration,
       sampleRate,
       frames,
@@ -73,18 +84,18 @@ export async function analyzeVocalFileInBrowser(
 
 /**
  * Post-process raw 10ms MIDI predictions:
- * 1. Suppress isolated 1-2 frame spikes & octave jumps via 5-point median
+ * 1. Suppress isolated spikes & ±12 semitone octave flips via 5-point median
  * 2. Bridge short unvoiced gaps (<= 80ms) between compatible pitches
- * 3. Drop tiny isolated noise islands (< 3 frames)
+ * 3. Drop tiny noise islands (< 5 frames = 50ms)
  * 4. Apply light 3-point weighted moving average for smooth contours
  */
-function smoothAndBridgePitch(
+function smoothAndDenoisePitch(
   rawMidis: Array<number | null>
 ): Array<number | null> {
   const n = rawMidis.length;
   if (n === 0) return [];
 
-  // 1. 5-point median despike
+  // 1. 5-point median despike & octave flip correction
   const despiked = [...rawMidis];
   for (let i = 2; i < n - 2; i++) {
     const cur = rawMidis[i];
@@ -97,13 +108,17 @@ function smoothAndBridgePitch(
     if (neighbors.length >= 3) {
       neighbors.sort((a, b) => a - b);
       const med = neighbors[Math.floor(neighbors.length / 2)];
-      if (Math.abs(cur - med) > 4.5) {
+      const diff = cur - med;
+      if (Math.abs(diff) > 10 && Math.abs(diff) < 14) {
+        // Fold octave jump back to median octave
+        despiked[i] = diff > 0 ? cur - 12 : cur + 12;
+      } else if (Math.abs(diff) > 4.0) {
         despiked[i] = med;
       }
     }
   }
 
-  // 2. Bridge short gaps <= 8 frames (80ms) if pitch difference <= 6 semitones
+  // 2. Bridge short gaps <= 8 frames (80ms) if pitch difference <= 5 semitones
   const bridged = [...despiked];
   let idx = 0;
   while (idx < n) {
@@ -116,7 +131,7 @@ function smoothAndBridgePitch(
       if (gapLen <= 8 && gapStart > 0 && gapEnd < n) {
         const m0 = bridged[gapStart - 1];
         const m1 = bridged[gapEnd];
-        if (m0 !== null && m1 !== null && Math.abs(m1 - m0) <= 6) {
+        if (m0 !== null && m1 !== null && Math.abs(m1 - m0) <= 5) {
           for (let g = 0; g < gapLen; g++) {
             const t = (g + 1) / (gapLen + 1);
             bridged[gapStart + g] = m0 + (m1 - m0) * t;
@@ -128,7 +143,7 @@ function smoothAndBridgePitch(
     }
   }
 
-  // 3. Remove tiny isolated islands (< 3 frames = 30ms)
+  // 3. Remove tiny noise islands (< 5 frames = 50ms)
   let s = 0;
   while (s < n) {
     if (bridged[s] === null) {
@@ -137,7 +152,7 @@ function smoothAndBridgePitch(
     }
     const start = s;
     while (s < n && bridged[s] !== null) s++;
-    if (s - start < 3) {
+    if (s - start < 5) {
       for (let k = start; k < s; k++) bridged[k] = null;
     }
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Mic2 } from "lucide-react";
 import { CalibrationPanel } from "@/components/CalibrationPanel";
 import { ScoreReport } from "@/components/ScoreReport";
@@ -9,6 +9,13 @@ import { VocalCanvasPlayer } from "@/components/VocalCanvasPlayer";
 import { useAudioEngine } from "@/hooks/useAudioEngine";
 import { createDemoSong } from "@/lib/demoSong";
 import { computeVocalScore } from "@/lib/pitchUtils";
+import {
+  DEFAULT_CALIBRATION,
+  loadCalibrationSettings,
+  loadSavedBackendUrl,
+  saveBackendUrl,
+  saveCalibrationSettings,
+} from "@/lib/storage";
 import type {
   AudioCalibrationSettings,
   SongAnalysisResponse,
@@ -16,22 +23,40 @@ import type {
   VocalScoreBreakdown,
 } from "@/types/vocal";
 
+const DEFAULT_BACKEND_URL =
+  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
+
 export default function VocalStudioPage() {
   const initialDemo = useMemo(() => createDemoSong(), []);
   const [song, setSong] = useState<SongAnalysisResponse>(initialDemo);
-  const [backendUrl, setBackendUrl] = useState(
-    process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000"
-  );
+  const [backendUrl, setBackendUrl] = useState(DEFAULT_BACKEND_URL);
   const [scoreReport, setScoreReport] = useState<VocalScoreBreakdown | null>(
     null
   );
+  const [calibration, setCalibration] =
+    useState<AudioCalibrationSettings>(DEFAULT_CALIBRATION);
 
-  const [calibration, setCalibration] = useState<AudioCalibrationSettings>({
-    micDelayMs: 0,
-    octaveCorrection: true,
-    mrVolume: 0.75,
-    vocalGuideVolume: 0.45,
-  });
+  // Restore saved calibration & backend URL after hydration
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setCalibration(loadCalibrationSettings());
+      setBackendUrl(loadSavedBackendUrl(DEFAULT_BACKEND_URL));
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  const handleCalibrationChange = useCallback(
+    (next: AudioCalibrationSettings) => {
+      setCalibration(next);
+      saveCalibrationSettings(next);
+    },
+    []
+  );
+
+  const handleBackendUrlChange = useCallback((url: string) => {
+    setBackendUrl(url);
+    saveBackendUrl(url);
+  }, []);
 
   const {
     isPlaying,
@@ -102,11 +127,11 @@ export default function VocalStudioPage() {
           </div>
         </header>
 
-        {/* Upload / Song Selector */}
+        {/* Upload / Favorites / Song Selector */}
         <UploadPanel
-          currentSongTitle={song.title}
+          currentSong={song}
           backendUrl={backendUrl}
-          onBackendUrlChange={setBackendUrl}
+          onBackendUrlChange={handleBackendUrlChange}
           onSongLoaded={handleSongLoaded}
           onUseDemo={handleUseDemo}
         />
@@ -128,7 +153,7 @@ export default function VocalStudioPage() {
         {/* Audio Sync & Mix Calibration */}
         <CalibrationPanel
           calibration={calibration}
-          onChange={setCalibration}
+          onChange={handleCalibrationChange}
         />
 
         {/* Post-Song Score Report & Highlight Replay */}

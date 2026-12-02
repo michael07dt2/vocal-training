@@ -47,6 +47,7 @@ export function useAudioEngine({
 
   const startTimeRef = useRef<number>(0);
   const segmentStopTimerRef = useRef<number | null>(null);
+  const lastLiveMidiRef = useRef<number | null>(null);
 
   const ensureAudioContext = useCallback(async (resume = true) => {
     if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
@@ -151,14 +152,26 @@ export function useAudioEngine({
         micStreamRef.current = stream;
 
         const source = ctx.createMediaStreamSource(stream);
+
+        // Band-pass vocal filter chain (80Hz..1600Hz) to reject room rumble & hiss
+        const highpass = ctx.createBiquadFilter();
+        highpass.type = "highpass";
+        highpass.frequency.value = 80;
+
+        const lowpass = ctx.createBiquadFilter();
+        lowpass.type = "lowpass";
+        lowpass.frequency.value = 1600;
+
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 2048;
-        source.connect(analyser);
+        source.connect(highpass);
+        highpass.connect(lowpass);
+        lowpass.connect(analyser);
 
         analyserRef.current = analyser;
         const detector = PitchDetector.forFloat32Array(analyser.fftSize);
-        detector.clarityThreshold = 0.72;
-        detector.minVolumeDecibels = -52;
+        detector.clarityThreshold = 0.74;
+        detector.minVolumeDecibels = -48;
         detectorRef.current = detector;
         timeDomainBufRef.current = new Float32Array(analyser.fftSize);
       }
@@ -325,16 +338,38 @@ export function useAudioEngine({
     }
 
     analyser.getFloatTimeDomainData(buf);
+
+    // RMS noise gate to ignore quiet room/breath noise
+    let sumSq = 0;
+    for (let i = 0; i < buf.length; i++) {
+      sumSq += buf[i] * buf[i];
+    }
+    const rms = Math.sqrt(sumSq / buf.length);
+    if (rms < 0.01) {
+      lastLiveMidiRef.current = null;
+      return { hz: null, midi: null, clarity: 0 };
+    }
+
     const [hz, clarity] = detector.findPitch(buf, ctx.sampleRate);
 
-    // Filter out non-vocal frequencies (outside 65Hz C2 .. 1200Hz D6) and low clarity
-    if (clarity < 0.72 || hz < 65 || hz > 1200) {
+    // Filter out non-vocal frequencies (outside 75Hz .. 1200Hz) and low clarity
+    if (clarity < 0.74 || hz < 75 || hz > 1200) {
       return { hz: null, midi: null, clarity };
     }
 
+    let midi = hzToMidi(hz);
+    // Smooth single-frame ±12 semitone octave glitch against previous live frame
+    if (lastLiveMidiRef.current !== null) {
+      const diff = midi - lastLiveMidiRef.current;
+      if (Math.abs(diff) > 10 && Math.abs(diff) < 14) {
+        midi = diff > 0 ? midi - 12 : midi + 12;
+      }
+    }
+    lastLiveMidiRef.current = midi;
+
     return {
       hz,
-      midi: hzToMidi(hz),
+      midi,
       clarity,
     };
   }, []);
