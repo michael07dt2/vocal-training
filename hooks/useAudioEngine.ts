@@ -16,6 +16,7 @@ export interface LivePitchSample {
   hz: number | null;
   midi: number | null;
   clarity: number;
+  level: number; // 0..100 normalized input volume
 }
 
 export function useAudioEngine({
@@ -146,21 +147,21 @@ export function useAudioEngine({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
-            autoGainControl: false,
+            autoGainControl: true,
           },
         });
         micStreamRef.current = stream;
 
         const source = ctx.createMediaStreamSource(stream);
 
-        // Band-pass vocal filter chain (80Hz..1600Hz) to reject room rumble & hiss
+        // Gentle vocal band-pass (65Hz..4000Hz): removes rumble while keeping harmonics for Pitchy
         const highpass = ctx.createBiquadFilter();
         highpass.type = "highpass";
-        highpass.frequency.value = 80;
+        highpass.frequency.value = 65;
 
         const lowpass = ctx.createBiquadFilter();
         lowpass.type = "lowpass";
-        lowpass.frequency.value = 1600;
+        lowpass.frequency.value = 4000;
 
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 2048;
@@ -170,8 +171,8 @@ export function useAudioEngine({
 
         analyserRef.current = analyser;
         const detector = PitchDetector.forFloat32Array(analyser.fftSize);
-        detector.clarityThreshold = 0.74;
-        detector.minVolumeDecibels = -48;
+        detector.clarityThreshold = 0.6;
+        detector.minVolumeDecibels = -60;
         detectorRef.current = detector;
         timeDomainBufRef.current = new Float32Array(analyser.fftSize);
       }
@@ -334,27 +335,29 @@ export function useAudioEngine({
     const ctx = audioCtxRef.current;
 
     if (!analyser || !detector || !buf || !ctx) {
-      return { hz: null, midi: null, clarity: 0 };
+      return { hz: null, midi: null, clarity: 0, level: 0 };
     }
 
     analyser.getFloatTimeDomainData(buf);
 
-    // RMS noise gate to ignore quiet room/breath noise
     let sumSq = 0;
     for (let i = 0; i < buf.length; i++) {
       sumSq += buf[i] * buf[i];
     }
     const rms = Math.sqrt(sumSq / buf.length);
-    if (rms < 0.01) {
+    const level = Math.min(100, Math.round(rms * 900));
+
+    // Gentle RMS noise gate (-56 dBFS) so normal singing volumes are always captured
+    if (rms < 0.0015) {
       lastLiveMidiRef.current = null;
-      return { hz: null, midi: null, clarity: 0 };
+      return { hz: null, midi: null, clarity: 0, level };
     }
 
     const [hz, clarity] = detector.findPitch(buf, ctx.sampleRate);
 
-    // Filter out non-vocal frequencies (outside 75Hz .. 1200Hz) and low clarity
-    if (clarity < 0.74 || hz < 75 || hz > 1200) {
-      return { hz: null, midi: null, clarity };
+    // Filter out non-vocal frequencies (outside 65Hz .. 1300Hz) and low clarity
+    if (clarity < 0.6 || hz < 65 || hz > 1300) {
+      return { hz: null, midi: null, clarity, level };
     }
 
     let midi = hzToMidi(hz);
@@ -371,6 +374,7 @@ export function useAudioEngine({
       hz,
       midi,
       clarity,
+      level,
     };
   }, []);
 

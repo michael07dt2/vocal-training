@@ -74,6 +74,7 @@ export function VocalCanvasPlayer({
     isHit: false,
     combo: 0,
     gauge: 0,
+    micLevel: 0,
   });
 
   const { minMidi, maxMidi } = useMemo(() => {
@@ -157,7 +158,12 @@ export function VocalCanvasPlayer({
         return;
       }
 
-      let currentSample: LivePitchSample = { hz: null, midi: null, clarity: 0 };
+      let currentSample: LivePitchSample = {
+        hz: null,
+        midi: null,
+        clarity: 0,
+        level: 0,
+      };
       let currentCentDiff: number | null = null;
       let isHit = false;
       const compensatedTime = Math.max(
@@ -364,6 +370,7 @@ export function VocalCanvasPlayer({
           isHit,
           combo: comboRef.current,
           gauge: Math.round(hitGaugeRef.current),
+          micLevel: currentSample.level,
         });
       }
 
@@ -431,16 +438,25 @@ export function VocalCanvasPlayer({
             </button>
           )}
 
-          {/* Live Pitch Readout */}
-          <div className="studio-subpanel flex items-center gap-3 rounded-xl px-3.5 py-1.5 text-xs">
+          {/* Live Pitch Readout & Mic Level */}
+          <div className="studio-subpanel flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs">
             <span className="flex items-center gap-1.5 text-slate-400">
               {isPlaying ? (
                 <Radio className="h-3.5 w-3.5 animate-pulse text-cyan-400" />
               ) : (
                 <Mic className="h-3.5 w-3.5 text-slate-400" />
               )}
-              내 음정
+              <span className="hidden sm:inline">내 음정</span>
             </span>
+            <div
+              title={`마이크 입력 레벨: ${hudState.micLevel}%`}
+              className="h-2 w-8 overflow-hidden rounded-full bg-white/10"
+            >
+              <div
+                className="h-full rounded-full bg-emerald-400 transition-all duration-75"
+                style={{ width: `${hudState.micLevel}%` }}
+              />
+            </div>
             <span className="font-mono text-sm font-bold tabular-nums text-cyan-300">
               {hudState.userNote}
             </span>
