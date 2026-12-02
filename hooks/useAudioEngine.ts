@@ -83,7 +83,10 @@ export function useAudioEngine({
 
         const fetchDecode = async (url?: string): Promise<AudioBuffer | null> => {
           if (!url) return null;
-          const fullUrl = url.startsWith("http") ? url : `${backendBaseUrl}${url}`;
+          const fullUrl =
+            url.startsWith("http") || url.startsWith("blob:")
+              ? url
+              : `${backendBaseUrl}${url}`;
           const res = await fetch(fullUrl);
           if (!res.ok) return null;
           const arr = await res.arrayBuffer();

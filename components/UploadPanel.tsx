@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Upload, Sparkles, Loader2, Server } from "lucide-react";
+import { Upload, Sparkles, Loader2, Server, Cpu } from "lucide-react";
+import { analyzeVocalFileInBrowser } from "@/lib/clientAudioAnalyzer";
 import type { SongAnalysisResponse } from "@/types/vocal";
 
 interface UploadPanelProps {
@@ -20,6 +21,9 @@ export function UploadPanel({
   onUseDemo,
 }: UploadPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [analysisMode, setAnalysisMode] = useState<"browser" | "server">(
+    "browser"
+  );
   const [separateVocals, setSeparateVocals] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +36,12 @@ export function UploadPanel({
     setIsUploading(true);
 
     try {
+      if (analysisMode === "browser") {
+        const data = await analyzeVocalFileInBrowser(file);
+        onSongLoaded(data);
+        return;
+      }
+
       const formData = new FormData();
       formData.append("file", file);
 
@@ -52,9 +62,11 @@ export function UploadPanel({
       const msg =
         err instanceof Error
           ? err.message
-          : "FastAPI 백엔드 연결에 실패했습니다.";
+          : "오디오 분석 중 오류가 발생했습니다.";
       setError(
-        `${msg} — FastAPI 서버가 실행 중인지 확인하거나, '데모 곡 불러오기'로 바로 테스트해보세요.`
+        analysisMode === "browser"
+          ? `브라우저 오디오 디코딩/분석 실패: ${msg}`
+          : `${msg} — FastAPI 서버가 실행 중인지 확인하거나 '브라우저 직접 분석' 모드를 사용하세요.`
       );
     } finally {
       setIsUploading(false);
@@ -66,33 +78,67 @@ export function UploadPanel({
     <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-xs font-medium text-indigo-300">현재 선택된 곡</div>
+          <div className="text-xs font-medium text-indigo-300">
+            현재 선택된 곡
+          </div>
           <div className="text-base font-bold text-white">
             {currentSongTitle}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs">
-            <Server className="h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              value={backendUrl}
-              onChange={(e) => onBackendUrlChange(e.target.value)}
-              placeholder="http://localhost:8000"
-              className="w-40 bg-transparent font-mono text-slate-200 outline-none"
-            />
+          {/* Analysis mode toggle */}
+          <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950/70 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setAnalysisMode("browser")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+                analysisMode === "browser"
+                  ? "bg-indigo-500 text-white"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              보컬 파일 직접 분석
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnalysisMode("server")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+                analysisMode === "server"
+                  ? "bg-indigo-500 text-white"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Server className="h-3.5 w-3.5" />
+              외부 서버 (TODO)
+            </button>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-300">
-            <input
-              type="checkbox"
-              checked={separateVocals}
-              onChange={(e) => setSeparateVocals(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-800 text-indigo-500"
-            />
-            <span>Demucs 보컬 분리</span>
-          </label>
+          {analysisMode === "server" && (
+            <>
+              <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs">
+                <Server className="h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={backendUrl}
+                  onChange={(e) => onBackendUrlChange(e.target.value)}
+                  placeholder="http://localhost:8000"
+                  className="w-40 bg-transparent font-mono text-slate-200 outline-none"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={separateVocals}
+                  onChange={(e) => setSeparateVocals(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-800 text-indigo-500"
+                />
+                <span>Demucs 보컬 분리</span>
+              </label>
+            </>
+          )}
 
           <input
             ref={fileInputRef}
@@ -112,7 +158,11 @@ export function UploadPanel({
             ) : (
               <Upload className="h-3.5 w-3.5" />
             )}
-            {isUploading ? "피치 분석 중..." : "음원 업로드 (.mp3/.wav)"}
+            {isUploading
+              ? "피치 분석 중..."
+              : analysisMode === "browser"
+                ? "보컬 음원 업로드 (.mp3/.wav)"
+                : "음원 업로드 (.mp3/.wav)"}
           </button>
 
           <button
@@ -124,6 +174,13 @@ export function UploadPanel({
           </button>
         </div>
       </div>
+
+      {analysisMode === "browser" && (
+        <p className="mt-2 text-[11px] text-slate-400">
+          MR이 제거된 순수 보컬 파일(.mp3, .wav)을 업로드하면 서버 전송 없이
+          브라우저에서 즉시 10ms 피치 및 기교를 분석합니다.
+        </p>
+      )}
 
       {error && (
         <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
