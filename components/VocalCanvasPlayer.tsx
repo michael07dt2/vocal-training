@@ -145,7 +145,10 @@ export function VocalCanvasPlayer({
       const rect = canvas.getBoundingClientRect();
       const width = rect.width;
       const height = rect.height;
-      const playheadX = Math.max(KEYBOARD_WIDTH + 60, width * PLAYHEAD_X_RATIO);
+      const playheadX =
+        width < 500
+          ? Math.max(KEYBOARD_WIDTH + 28, width * 0.24)
+          : Math.max(KEYBOARD_WIDTH + 60, width * PLAYHEAD_X_RATIO);
       const currentTime = isPlaying ? getCurrentTime() : 0;
 
       if (isPlaying && currentTime >= song.duration) {
@@ -407,7 +410,7 @@ export function VocalCanvasPlayer({
   return (
     <section className="studio-panel overflow-hidden rounded-2xl">
       {/* DAW Transport & Telemetry Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] bg-white/[0.02] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.07] bg-white/[0.02] px-3 py-2.5 sm:gap-4 sm:px-5 sm:py-3">
         <div className="flex items-center gap-3">
           {!isPlaying ? (
             <button
@@ -503,11 +506,11 @@ export function VocalCanvasPlayer({
       )}
 
       {/* 60fps Canvas Piano Roll */}
-      <div className="relative h-[380px] w-full bg-[#080b12]">
+      <div className="relative h-[250px] w-full bg-[#080b12] sm:h-[300px] lg:h-[320px] xl:h-[350px]">
         <canvas ref={canvasRef} className="block h-full w-full" />
 
         {/* Floating Legend Pill */}
-        <div className="pointer-events-none absolute right-3 top-3 flex flex-wrap items-center gap-2 rounded-full border border-white/10 bg-[#080b12]/85 px-3 py-1 text-[11px] backdrop-blur-md">
+        <div className="pointer-events-none absolute right-2 top-2 flex flex-wrap items-center gap-1.5 rounded-full border border-white/10 bg-[#080b12]/85 px-2.5 py-0.5 text-[10px] backdrop-blur-md sm:right-3 sm:top-3 sm:gap-2 sm:px-3 sm:py-1 sm:text-[11px]">
           <span className="flex items-center gap-1 text-emerald-300">
             <span className="h-1.5 w-3 rounded-full bg-emerald-400" />
             일반

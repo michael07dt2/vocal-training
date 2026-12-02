@@ -113,7 +113,7 @@ export function VocalStudioClient({
 
   return (
     <main className="min-h-screen text-slate-100">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-3 py-3 sm:gap-4 sm:px-6 sm:py-4 lg:px-8">
         {/* Top Studio Bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
           <div className="flex items-center gap-3">

@@ -14,8 +14,8 @@ export function CalibrationPanel({
   onChange,
 }: CalibrationPanelProps) {
   return (
-    <section className="studio-panel rounded-2xl p-4 sm:px-5">
-      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+    <section className="studio-panel rounded-2xl p-3 sm:px-5 sm:py-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
           <Sliders className="h-3.5 w-3.5 text-indigo-400" />
           <span>Mixer &amp; Sync Calibration</span>
