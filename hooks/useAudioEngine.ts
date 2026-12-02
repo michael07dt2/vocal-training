@@ -48,12 +48,11 @@ export function useAudioEngine({
   const startTimeRef = useRef<number>(0);
   const segmentStopTimerRef = useRef<number | null>(null);
 
-  const ensureAudioContext = useCallback(async () => {
-    if (!audioCtxRef.current) {
-      const ctx = new AudioContext();
-      audioCtxRef.current = ctx;
+  const ensureAudioContext = useCallback(async (resume = true) => {
+    if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+      audioCtxRef.current = new AudioContext();
     }
-    if (audioCtxRef.current.state === "suspended") {
+    if (resume && audioCtxRef.current.state === "suspended") {
       await audioCtxRef.current.resume();
     }
     return audioCtxRef.current;
@@ -66,7 +65,8 @@ export function useAudioEngine({
     async function prepareBuffers() {
       setIsLoadingAudio(true);
       try {
-        const ctx = await ensureAudioContext();
+        // Do not call resume() during passive mount effect (requires user gesture in browsers)
+        const ctx = await ensureAudioContext(false);
 
         if (song.songId === "demo-vocal-etude" || (!song.vocalUrl && !song.mrUrl)) {
           const { vocalBuffer, mrBuffer } = synthesizeDemoAudioBuffer(
@@ -157,8 +157,8 @@ export function useAudioEngine({
 
         analyserRef.current = analyser;
         const detector = PitchDetector.forFloat32Array(analyser.fftSize);
-        detector.clarityThreshold = 0.85;
-        detector.minVolumeDecibels = -45;
+        detector.clarityThreshold = 0.72;
+        detector.minVolumeDecibels = -52;
         detectorRef.current = detector;
         timeDomainBufRef.current = new Float32Array(analyser.fftSize);
       }
@@ -327,8 +327,8 @@ export function useAudioEngine({
     analyser.getFloatTimeDomainData(buf);
     const [hz, clarity] = detector.findPitch(buf, ctx.sampleRate);
 
-    // Filter out non-vocal frequencies (outside 65Hz C2 .. 1100Hz C6) and low clarity
-    if (clarity < 0.85 || hz < 65 || hz > 1100) {
+    // Filter out non-vocal frequencies (outside 65Hz C2 .. 1200Hz D6) and low clarity
+    if (clarity < 0.72 || hz < 65 || hz > 1200) {
       return { hz: null, midi: null, clarity };
     }
 
@@ -344,7 +344,11 @@ export function useAudioEngine({
     return () => {
       stopSources();
       micStreamRef.current?.getTracks().forEach((t) => t.stop());
-      audioCtxRef.current?.close();
+      micStreamRef.current = null;
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        void audioCtxRef.current.close();
+      }
+      audioCtxRef.current = null;
     };
   }, [stopSources]);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Flame, Mic, Play, Square, Sparkles } from "lucide-react";
 import {
   calcCentDiff,
@@ -41,8 +41,8 @@ interface VocalCanvasPlayerProps {
 
 const PLAYHEAD_X_RATIO = 0.26;
 const PIXELS_PER_SECOND = 160;
-const MIN_MIDI = 48; // C3
-const MAX_MIDI = 84; // C6
+const DEFAULT_MIN_MIDI = 48; // C3
+const DEFAULT_MAX_MIDI = 84; // C6
 
 export function VocalCanvasPlayer({
   song,
@@ -74,6 +74,18 @@ export function VocalCanvasPlayer({
     combo: 0,
     gauge: 0,
   });
+
+  const { minMidi, maxMidi } = useMemo(() => {
+    let min = DEFAULT_MIN_MIDI;
+    let max = DEFAULT_MAX_MIDI;
+    for (const f of song.frames) {
+      if (f.midi !== null) {
+        if (f.midi < min + 2) min = Math.floor(f.midi) - 3;
+        if (f.midi > max - 2) max = Math.ceil(f.midi) + 3;
+      }
+    }
+    return { minMidi: Math.max(36, min), maxMidi: Math.min(96, max) };
+  }, [song.frames]);
 
   // Reset session buffers when song changes or playback starts
   useEffect(() => {
@@ -108,8 +120,8 @@ export function VocalCanvasPlayer({
     window.addEventListener("resize", resizeCanvas);
 
     const midiToY = (midi: number, height: number): number => {
-      const clamped = Math.max(MIN_MIDI - 1, Math.min(MAX_MIDI + 1, midi));
-      const norm = (clamped - MIN_MIDI) / (MAX_MIDI - MIN_MIDI);
+      const clamped = Math.max(minMidi - 1, Math.min(maxMidi + 1, midi));
+      const norm = (clamped - minMidi) / Math.max(1, maxMidi - minMidi);
       const pad = 28;
       return height - pad - norm * (height - pad * 2);
     };
@@ -200,7 +212,7 @@ export function VocalCanvasPlayer({
 
       // Subtle semitone horizontal lines + C-note labels
       ctx.lineWidth = 1;
-      for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
+      for (let m = minMidi; m <= maxMidi; m++) {
         const y = midiToY(m, height);
         const isC = m % 12 === 0;
         const isSharp = [1, 3, 6, 8, 10].includes(m % 12);
@@ -346,6 +358,8 @@ export function VocalCanvasPlayer({
   }, [
     isPlaying,
     song,
+    minMidi,
+    maxMidi,
     calibration.micDelayMs,
     calibration.octaveCorrection,
     getCurrentTime,
@@ -574,21 +588,21 @@ function drawUserPitchLine(
   ctx.lineJoin = "round";
 
   let drawing = false;
+  let lastTimestamp = 0;
+
   for (let i = 0; i < points.length; i++) {
     const pt = points[i];
     if (pt.timestamp < minTime) continue;
     if (pt.midi === null) {
-      if (drawing) {
-        ctx.stroke();
-        drawing = false;
-      }
+      // Allow bridging tiny <= 60ms gaps without cutting the user trajectory
       continue;
     }
 
     const x = playheadX + (pt.timestamp - currentTime) * PIXELS_PER_SECOND;
     const y = midiToY(pt.midi, height);
 
-    if (!drawing) {
+    if (!drawing || pt.timestamp - lastTimestamp > 0.08) {
+      if (drawing) ctx.stroke();
       ctx.beginPath();
       ctx.strokeStyle = pt.isHit ? "#fbbf24" : "#38bdf8";
       ctx.moveTo(x, y);
@@ -596,6 +610,7 @@ function drawUserPitchLine(
     } else {
       ctx.lineTo(x, y);
     }
+    lastTimestamp = pt.timestamp;
   }
   if (drawing) {
     ctx.stroke();

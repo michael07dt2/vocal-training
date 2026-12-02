@@ -8,10 +8,13 @@ import type {
 
 const WINDOW_SIZE = 2048;
 const HOP_SEC = 0.01; // 10ms resolution
+const CLARITY_THRESHOLD = 0.7;
+const MIN_VOLUME_DB = -52;
 
 /**
- * Decode an uploaded vocal audio file (.mp3, .wav, etc.) directly in the browser,
- * extract 10ms (0.01s) pitch frames via Pitchy, and tag vibrato / falling / bending.
+ * Decode an uploaded vocal audio file (.mp3, .wav, .flac, etc.) directly in the browser,
+ * extract 10ms (0.01s) pitch frames via Pitchy, apply despike/gap-bridging/smoothing,
+ * and tag vibrato / falling / bending techniques.
  */
 export async function analyzeVocalFileInBrowser(
   file: File
@@ -24,33 +27,33 @@ export async function analyzeVocalFileInBrowser(
     const sampleRate = audioBuffer.sampleRate;
     const duration = Math.round(audioBuffer.duration * 100) / 100;
 
-    // Downmix to mono
     const mono = downmixToMono(audioBuffer);
     const hopSamples = Math.max(1, Math.round(sampleRate * HOP_SEC));
     const detector = PitchDetector.forFloat32Array(WINDOW_SIZE);
-    detector.clarityThreshold = 0.82;
-    detector.minVolumeDecibels = -45;
+    detector.clarityThreshold = CLARITY_THRESHOLD;
+    detector.minVolumeDecibels = MIN_VOLUME_DB;
 
     const windowBuf = new Float32Array(WINDOW_SIZE);
-    const rawFrames: PitchFrame[] = [];
+    const rawMidis: Array<number | null> = [];
 
     for (
-      let offset = 0, frameIdx = 0;
+      let offset = 0;
       offset + WINDOW_SIZE <= mono.length;
-      offset += hopSamples, frameIdx++
+      offset += hopSamples
     ) {
       windowBuf.set(mono.subarray(offset, offset + WINDOW_SIZE));
       const [hz, clarity] = detector.findPitch(windowBuf, sampleRate);
 
-      const isVoiced = clarity >= 0.82 && hz >= 65 && hz <= 1100;
-      const midi = isVoiced ? Math.round(hzToMidi(hz) * 100) / 100 : null;
-
-      rawFrames.push({
-        timestamp: Math.round(frameIdx * HOP_SEC * 100) / 100,
-        midi,
-        technique: "normal",
-      });
+      const isVoiced = clarity >= CLARITY_THRESHOLD && hz >= 65 && hz <= 1200;
+      rawMidis.push(isVoiced ? hzToMidi(hz) : null);
     }
+
+    const smoothedMidis = smoothAndBridgePitch(rawMidis);
+    const rawFrames: PitchFrame[] = smoothedMidis.map((midi, frameIdx) => ({
+      timestamp: Math.round(frameIdx * HOP_SEC * 100) / 100,
+      midi: midi === null ? null : Math.round(midi * 100) / 100,
+      technique: "normal",
+    }));
 
     const frames = tagTechniquesInPlace(rawFrames);
     const vocalUrl = URL.createObjectURL(file);
@@ -66,6 +69,91 @@ export async function analyzeVocalFileInBrowser(
   } finally {
     await audioCtx.close();
   }
+}
+
+/**
+ * Post-process raw 10ms MIDI predictions:
+ * 1. Suppress isolated 1-2 frame spikes & octave jumps via 5-point median
+ * 2. Bridge short unvoiced gaps (<= 80ms) between compatible pitches
+ * 3. Drop tiny isolated noise islands (< 3 frames)
+ * 4. Apply light 3-point weighted moving average for smooth contours
+ */
+function smoothAndBridgePitch(
+  rawMidis: Array<number | null>
+): Array<number | null> {
+  const n = rawMidis.length;
+  if (n === 0) return [];
+
+  // 1. 5-point median despike
+  const despiked = [...rawMidis];
+  for (let i = 2; i < n - 2; i++) {
+    const cur = rawMidis[i];
+    if (cur === null) continue;
+    const neighbors: number[] = [];
+    for (let k = i - 2; k <= i + 2; k++) {
+      const val = rawMidis[k];
+      if (val !== null) neighbors.push(val);
+    }
+    if (neighbors.length >= 3) {
+      neighbors.sort((a, b) => a - b);
+      const med = neighbors[Math.floor(neighbors.length / 2)];
+      if (Math.abs(cur - med) > 4.5) {
+        despiked[i] = med;
+      }
+    }
+  }
+
+  // 2. Bridge short gaps <= 8 frames (80ms) if pitch difference <= 6 semitones
+  const bridged = [...despiked];
+  let idx = 0;
+  while (idx < n) {
+    if (bridged[idx] === null) {
+      const gapStart = idx;
+      while (idx < n && bridged[idx] === null) idx++;
+      const gapEnd = idx;
+      const gapLen = gapEnd - gapStart;
+
+      if (gapLen <= 8 && gapStart > 0 && gapEnd < n) {
+        const m0 = bridged[gapStart - 1];
+        const m1 = bridged[gapEnd];
+        if (m0 !== null && m1 !== null && Math.abs(m1 - m0) <= 6) {
+          for (let g = 0; g < gapLen; g++) {
+            const t = (g + 1) / (gapLen + 1);
+            bridged[gapStart + g] = m0 + (m1 - m0) * t;
+          }
+        }
+      }
+    } else {
+      idx++;
+    }
+  }
+
+  // 3. Remove tiny isolated islands (< 3 frames = 30ms)
+  let s = 0;
+  while (s < n) {
+    if (bridged[s] === null) {
+      s++;
+      continue;
+    }
+    const start = s;
+    while (s < n && bridged[s] !== null) s++;
+    if (s - start < 3) {
+      for (let k = start; k < s; k++) bridged[k] = null;
+    }
+  }
+
+  // 4. Light 3-point weighted smoothing [0.25, 0.5, 0.25] within continuous voiced runs
+  const smoothed = [...bridged];
+  for (let i = 1; i < n - 1; i++) {
+    const prev = bridged[i - 1];
+    const cur = bridged[i];
+    const next = bridged[i + 1];
+    if (prev !== null && cur !== null && next !== null) {
+      smoothed[i] = 0.25 * prev + 0.5 * cur + 0.25 * next;
+    }
+  }
+
+  return smoothed;
 }
 
 function downmixToMono(buffer: AudioBuffer): Float32Array {
