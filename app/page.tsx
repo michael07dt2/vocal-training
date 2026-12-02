@@ -19,7 +19,9 @@ import type {
 export default function VocalStudioPage() {
   const initialDemo = useMemo(() => createDemoSong(), []);
   const [song, setSong] = useState<SongAnalysisResponse>(initialDemo);
-  const [backendUrl, setBackendUrl] = useState("http://localhost:8000");
+  const [backendUrl, setBackendUrl] = useState(
+    process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000"
+  );
   const [scoreReport, setScoreReport] = useState<VocalScoreBreakdown | null>(
     null
   );

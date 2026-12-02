@@ -1,3 +1,13 @@
+---
+title: Vocal Training API
+emoji: 🎤
+colorFrom: indigo
+colorTo: sky
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Vocal Training Backend (FastAPI)
 
 Audio preprocessing server that separates vocals from accompaniment (`demucs`) and extracts 10ms (`0.01s`) pitch & technique metadata (`librosa` / `crepe`).
