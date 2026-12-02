@@ -1,0 +1,10 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+librosa>=0.10.2
+numpy>=1.26.0
+soundfile>=0.12.1
+demucs>=4.0.1
+# Optional: uncomment if using CREPE instead of librosa.pyin
+# crepe>=0.0.16
+# tensorflow>=2.15.0
